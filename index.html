@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TOTOBAR</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#050505">
+
+<style>
+body{
+  margin:0;
+  background:#050505;
+  color:#f5d28a;
+  font-family:'Arial', sans-serif;
+}
+
+header{
+  text-align:center;
+  padding:28px 10px;
+  background:#0b0b0b;
+  border-bottom:3px solid #d4af37;
+  box-shadow:0 6px 14px rgba(0,0,0,0.8);
+}
+
+.logo-banner{
+  width:240px;
+  display:block;
+  margin:0 auto;
+}
+
+.section{
+  display:none;
+  padding:20px;
+}
+
+button{
+  padding:12px 18px;
+  border-radius:14px;
+  background:linear-gradient(135deg,#d4af37,#9b7208);
+  border:none;
+  font-weight:bold;
+  margin:4px;
+}
+
+.card{
+  background:#101010;
+  padding:14px;
+  border-radius:14px;
+  margin:6px 0;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <img src="logo.png" class="logo-banner">
+  <h2>TOTOBAR</h2>
+</header>
+
+<!-- MENU -->
+<div id="selector" class="section" style="display:block">
+  <h3>Seleccionar modo</h3>
+  <button onclick="login('cliente')">Cliente</button>
+  <button onclick="login('mozo')">Mozo</button>
+  <button onclick="login('cocina')">Cocina</button>
+  <button onclick="login('admin')">Admin</button>
+  <button onclick="login('dueno')">Dueño</button>
+</div>
+
+<!-- CLIENTE -->
+<div id="cliente" class="section">
+  <button onclick="mostrar('selector')">⬅ Volver</button>
+
+  <h3>Pedido</h3>
+
+  <div id="productos"></div>
+
+  <div class="card">
+    <label>Mesa</label>
+    <input id="mesa" placeholder="Número de mesa">
+  </div>
+
+  <div class="card">
+    <h3>Carrito</h3>
+    <div id="carrito"></div>
+    <p>Total: $<span id="total">0</span></p>
+    <button onclick="enviarPedido()">Enviar Pedido</button>
+  </div>
+</div>
+
+<!-- MOZO -->
+<div id="mozo" class="section">
+  <button onclick="mostrar('selector')">⬅ Volver</button>
+
+  <h3>Mozo - Mesas</h3>
+  <div id="mozoPedidos"></div>
+
+  <h4>Cargar pedido manual</h4>
+  <input id="mesaManual" placeholder="Mesa">
+  <textarea id="itemsManual" placeholder="Pedido"></textarea>
+  <button onclick="cargarManual()">Cargar</button>
+</div>
+
+<!-- COCINA -->
+<div id="cocina" class="section">
+  <button onclick="mostrar('selector')">⬅ Volver</button>
+  <h3>Cocina</h3>
+  <div id="cocinaPedidos"></div>
+</div>
+
+<!-- ADMIN -->
+<div id="admin" class="section">
+  <button onclick="mostrar('selector')">⬅ Volver</button>
+
+  <h3>Admin Productos</h3>
+
+  <input id="prodNombre" placeholder="Producto">
+  <input id="prodPrecio" placeholder="Precio">
+
+  <select id="prodCategoria"></select>
+
+  <button onclick="agregarProducto()">Agregar</button>
+
+  <h4>Crear sección</h4>
+  <input id="nuevaCategoria" placeholder="Nombre">
+  <button onclick="crearCategoria()">Crear</button>
+
+  <div id="listaProductos"></div>
+</div>
+
+<!-- DUENO -->
+<div id="dueno" class="section">
+  <button onclick="mostrar('selector')">⬅ Volver</button>
+
+  <h3>Panel Dueño</h3>
+
+  <div class="card">
+    <h4>Ventas</h4>
+    <p>Hoy: $<span id="vHoy">0</span></p>
+    <p>Semana: $<span id="vSemana">0</span></p>
+    <p>Mes: $<span id="vMes">0</span></p>
+  </div>
+
+  <div class="card">
+    <h4>Caja</h4>
+    <p>Estado: <span id="cajaEstado">cerrada</span></p>
+    <button onclick="abrirCaja()">Abrir Caja</button>
+    <button onclick="cerrarCaja()">Cerrar Caja</button>
+  </div>
+
+  <div class="card">
+    <h4>Historial</h4>
+    <div id="historial"></div>
+  </div>
+
+  <canvas id="grafico"></canvas>
+
+  <button onclick="exportarExcel()">Exportar Excel</button>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
+import { getFirestore, collection, addDoc, onSnapshot, updateDoc, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
+
+const firebaseConfig={
+apiKey:"AIzaSyCa-R6z76qoMt6Wf9EZFSqqGNY8U4JUMtM",
+authDomain:"menu-pro-app.firebaseapp.com",
+projectId:"menu-pro-app",
+storageBucket:"menu-pro-app.firebasestorage.app",
+messagingSenderId:"42917274964",
+appId:"1:42917274964:web:3be3c9c124b9c69b8994c1"
+};
+
+const db=getFirestore(initializeApp(firebaseConfig));
+
+let carrito=[];
+let total=0;
+let categorias={
+  "Pizza":["Muzzarella","Especial","Toto"],
+  "Milanesas":["Clásica","Napolitana","A caballo"],
+  "Burger":["Clásica","Especial","Toto"],
+  "Panchos":["Simple","Super","Con agregado"],
+  "Papas":["Fritas","Cheddar","Toto"],
+  "Bebidas":["Coca 1L","Pepsi 1L","Cerveza"],
+  "Promos":["Muzza + bebida","2 burger + bebida"]
+};
+let pedidosCache=[];
+
+/* LOGIN */
+window.login = (rol) => {
+  if (rol === "cliente") {
+    mostrar("cliente");
+    return;
+  }
+
+  const pass = prompt("Contraseña:");
+  if(!pass) return;
+
+  if(
+    (rol==="dueno" && pass==="toto321") ||
+    (rol==="admin" && pass==="toto321") ||
+    (rol==="cocina" && pass==="cocina2026") ||
+    (rol==="mozo" && pass==="mozo2026")
+  ){
+    mostrar(rol);
+  } else {
+    alert("Contraseña incorrecta");
+  }
+};
+
+window.mostrar = (id) => {
+  document.querySelectorAll(".section").forEach(s=>s.style.display="none");
+  document.getElementById(id).style.display="block";
+};
+
+/* PRODUCTOS */
+function renderTabs(){
+  const div=document.getElementById("productos");
+  div.innerHTML="";
+
+  for(let cat in categorias){
+    div.innerHTML+=`<h3>${cat}</h3>`;
+    categorias[cat].forEach(p=>{
+      div.innerHTML+=`
+      <div class="card">
+        ${p}
+        <button onclick="agregar('${p}',0)">Agregar</button>
+      </div>`;
+    });
+  }
+}
+
+/* CARRITO */
+window.agregar=(prod,precio)=>{
+  carrito.push({prod,precio});
+  total+=precio;
+  renderCarrito();
+};
+
+function renderCarrito(){
+  const c=document.getElementById("carrito");
+  c.innerHTML="";
+  carrito.forEach((it,idx)=>{
+    c.innerHTML+=`
+    <div class="card">
+      ${it.prod}
+      <button onclick="quitar(${idx})">X</button>
+    </div>`;
+  });
+  document.getElementById("total").innerText=total;
+}
+
+window.quitar=(i)=>{
+  total-=carrito[i].precio;
+  carrito.splice(i,1);
+  renderCarrito();
+};
+
+/* ENVIAR PEDIDO */
+window.enviarPedido=async()=>{
+  const mesa=document.getElementById("mesa").value;
+  if(!mesa) return;
+
+  await addDoc(collection(db,"pedidos"),{
+    items:carrito,
+    total,
+    estado:"pendiente",
+    mesa,
+    creadoPor:"cliente",
+    createdAt:new Date()
+  });
+
+  carrito=[];
+  total=0;
+  renderCarrito();
+  document.getElementById("mesa").value="";
+};
+
+/* MOZO */
+onSnapshot(collection(db,"pedidos"), snap=>{
+  const div=document.getElementById("mozoPedidos");
+  div.innerHTML="";
+
+  let mesas={};
+
+  snap.forEach(d=>{
+    const p=d.data();
+    mesas[p.mesa]=p.estado;
+  });
+
+  for(let m in mesas){
+    div.innerHTML+=`
+    <div class="card">
+      Mesa ${m} - ${mesas[m]}
+      ${mesas[m]==="pendiente" ? `<button onclick="marcarListo()">Listo</button>` : ""}
+    </div>`;
+  }
+});
+
+/* COCINA */
+onSnapshot(collection(db,"pedidos"), snap=>{
+  const div=document.getElementById("cocinaPedidos");
+  div.innerHTML="";
+
+  snap.forEach(d=>{
+    const p=d.data();
+    if(p.estado==="pendiente"){
+      div.innerHTML+=`
+      <div class="card">
+        Mesa ${p.mesa || "-"}<br>
+        Items: ${Array.isArray(p.items)?p.items.map(i=>i.prod).join(", "):p.items}
+        <button onclick="marcarListo('${d.id}')">Listo</button>
+      </div>`;
+    }
+  });
+});
+
+/* MARCAR LISTO */
+window.marcarListo=async(id)=>{
+  await updateDoc(doc(db,"pedidos",id),{estado:"listo"});
+};
+
+/* CARGA MANUAL MOZO */
+window.cargarManual=async()=>{
+  const mesa=document.getElementById("mesaManual").value;
+  const items=document.getElementById("itemsManual").value;
+  if(!mesa||!items) return;
+
+  await addDoc(collection(db,"pedidos"),{
+    items,
+    total:0,
+    estado:"pendiente",
+    mesa,
+    creadoPor:"mozo",
+    createdAt:new Date()
+  });
+
+  document.getElementById("mesaManual").value="";
+  document.getElementById("itemsManual").value="";
+};
+
+/* ADMIN PRODUCTOS */
+window.agregarProducto=async()=>{
+  const nombre=document.getElementById("prodNombre").value;
+  const precio=document.getElementById("prodPrecio").value;
+  const categoria=document.getElementById("prodCategoria").value;
+  if(!nombre||!precio) return;
+
+  await addDoc(collection(db,"productos"),{
+    nombre,
+    precio,
+    categoria
+  });
+
+  document.getElementById("prodNombre").value="";
+  document.getElementById("prodPrecio").value="";
+};
+
+/* LISTA PRODUCTOS */
+onSnapshot(collection(db,"productos"),snap=>{
+  const lista=document.getElementById("listaProductos");
+  lista.innerHTML="";
+
+  snap.forEach(d=>{
+    const p=d.data();
+    lista.innerHTML+=`
+    <div class="card">
+      ${p.nombre} - $${p.precio}
+      <button onclick="editarPrecio('${d.id}')">Editar</button>
+      <button onclick="eliminar('${d.id}')">X</button>
+    </div>`;
+  });
+});
+
+window.editarPrecio=async(id)=>{
+  const nuevo=prompt("Nuevo precio:");
+  if(!nuevo) return;
+  await updateDoc(doc(db,"productos",id),{precio:nuevo});
+};
+
+window.eliminar=async(id)=>{
+  await deleteDoc(doc(db,"productos",id));
+};
+
+/* DUENO PANEL */
+onSnapshot(collection(db,"pedidos"),snap=>{
+  pedidosCache=[];
+  let hoyTotal=0;
+  let semana=0;
+  let mes=0;
+
+  snap.forEach(d=>{
+    const data=d.data();
+    pedidosCache.push({...data,id:d.id});
+
+    if(data.estado==="entregado"){
+      const fecha=new Date(data.createdAt.seconds*1000);
+      const hoy=new Date();
+      const diff=(hoy-fecha)/86400000;
+
+      hoyTotal+=data.total;
+      if(diff<=7) semana+=data.total;
+      if(diff<=30) mes+=data.total;
+    }
+  });
+
+  document.getElementById("vHoy").innerText=hoyTotal;
+  document.getElementById("vSemana").innerText=semana;
+  document.getElementById("vMes").innerText=mes;
+
+  actualizarHistorial();
+  actualizarGrafico(hoyTotal);
+});
+
+/* CAJA */
+window.abrirCaja=()=>{document.getElementById("cajaEstado").innerText="abierta";}
+window.cerrarCaja=()=>{document.getElementById("cajaEstado").innerText="cerrada";guardarCierre();}
+
+function guardarCierre(){
+  addDoc(collection(db,"caja"),{
+    fecha:new Date(),
+    total:document.getElementById("vHoy").innerText,
+    estado:"cerrada"
+  });
+}
+
+/* HISTORIAL */
+function actualizarHistorial(){
+  const h=document.getElementById("historial");
+  h.innerHTML="";
+  pedidosCache.forEach(p=>{
+    const fecha=new Date(p.createdAt.seconds*1000);
+    h.innerHTML+=`
+    <div class="card">
+      Mesa ${p.mesa || "-"}<br>
+      Total: $${p.total}<br>
+      Fecha: ${fecha.toLocaleString()}
+    </div>`;
+  });
+}
+
+/* GRAFICO */
+let chart;
+function actualizarGrafico(valor){
+  const ctx=document.getElementById("grafico").getContext("2d");
+  if(chart) chart.destroy();
+  chart=new Chart(ctx,{
+    type:'bar',
+    data:{labels:['Hoy'],datasets:[{label:'Ventas',data:[valor]}]}
+  });
+}
+
+/* EXPORT EXCEL */
+window.exportarExcel=()=>{
+  let csv="mesa,total,fecha\n";
+  pedidosCache.forEach(p=>{
+    const fecha=new Date(p.createdAt.seconds*1000);
+    csv+=`${p.mesa||"-"},${p.total},${fecha.toLocaleString()}\n`;
+  });
+
+  const blob=new Blob([csv],{type:"text/csv"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;
+  a.download="ventas.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+/* INICIO */
+renderTabs();
+</script>
+
+</body>
+</html>
